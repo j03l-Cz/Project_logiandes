@@ -1,0 +1,39 @@
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+
+# Base vectorial local (se regenera con python indexar.py)
+.chroma/
+
+# Salidas generadas al ejecutar el proyecto
+mapa_despacho.html
+imagenes/subidas/
+registro_despachos.txt
+*.log
+phoenix_data/
+
+# Editores y sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Empaquetados
+*.zip
+*.rar

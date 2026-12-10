@@ -1,0 +1,13 @@
+langchain>=1.0
+langchain-core
+langchain-google-genai
+langchain-chroma
+langgraph
+chromadb
+osmnx
+networkx
+scikit-learn   # requerido por ox.distance.nearest_nodes en grafos no proyectados
+folium
+pillow
+python-dotenv
+pytest

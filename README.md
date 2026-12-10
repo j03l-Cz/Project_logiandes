@@ -1,25 +1,44 @@
 # LogiAndes — Asistente multiagente de despacho
 
-**Integrantes:**  · **Empresa:** LogiAndes S.A. (lácteos, Quito)
+**Integrantes:** _(completar)_ · **Empresa:** LogiAndes S.A. (lácteos, Quito)
 
 Asistente de logística con orquestador LangChain 1.x + Gemini que responde normativa (RAG), ubica mercados (RAG),
 lee notas de pedido (multimodal), calcula rutas CVRP sobre el grafo vial, registra despachos y dibuja el mapa.
 
-## Instalación
+## Instalación y uso
 ```bash
-pip install -r requirements.txt
-cp .env.example .env        # y escribe GOOGLE_API_KEY=...
+pip install -r requirements.txt #  python -m pip install -r requirements.txt
+cp .env.example .env        #  GOOGLE_API_KEY=...
 python indexar.py           # crea las colecciones Chroma (normativa, lugares)
-python run_escenario.py     # escenario completo del enunciado
-python run_casos_control.py # casos de control 1-6
-pytest tests/               # controles sin LLM
+python servidor.py          # abre la interfaz en http://127.0.0.1:8000
+pytest tests/               # controles sin LLM (también disponibles desde la interfaz)
 ```
+`python servidor.py --puerto 9000 --no-abrir` cambia el puerto y evita abrir el navegador. El servidor solo escucha en `127.0.0.1`.
 El grafo (`datos_mapa/grafo_logiandes_drive.graphml`) se carga desde disco: la ruta funciona sin internet.
+
+## Interfaz web (8 bits)
+Pantalla única en blanco y negro con tipografía *Press Start 2P* y estética de videojuego.
+
+| Control | Qué hace |
+|---|---|
+| Chat | Conversa con el orquestador; la memoria es por sesión (`thread_id` generado en el navegador) |
+| Adjuntar nota | Sube la imagen de la nota de pedido (PNG/JPG/WEBP, máx. 8 MB, validada en el servidor) |
+| Abrir mapa | Abre `mapa_despacho.html` (folium) en otra pestaña |
+| Ver registro | Muestra `registro_despachos.txt` en el chat |
+| **Casos de prueba** | Ejecuta el escenario completo y los casos de control 1-6 (uno o todos), o los controles sin LLM con `pytest` |
+| Nueva sesión | Limpia el chat, genera otro `thread_id` y descarta el último plan calculado |
+
+**Fuente sin internet:** la página pide la fuente a Google Fonts. Para usarla offline, descarga `PressStart2P-Regular.ttf` y guárdala en `web/fonts/`; se carga automáticamente. Sin fuente cae a monoespaciada.
+
+**Casos de prueba:** definidos como datos en `casos.py`. Cada caso corre en su propio hilo de conversación y recibe un veredicto automático por palabras clave (`OK` / `REVISAR`); si dice `REVISAR`, se lee la respuesta a mano.
 
 ## Arquitectura
 ```mermaid
 flowchart LR
-  U[Usuario + imagen] --> O[Orquestador<br/>create_agent + InMemorySaver]
+  W[Navegador<br/>web/index.html] -->|JSON /api/*| S[servidor.py<br/>http.server]
+  S --> O[Orquestador<br/>create_agent + InMemorySaver]
+  S --> C[casos.py<br/>casos de prueba]
+  S --> T[pytest tests/]
   O --> N[consultar_normativa<br/>RAG normativa]
   O --> L[buscar_lugar<br/>RAG lugares]
   O --> M[leer_nota_pedido<br/>Gemini multimodal]
@@ -27,10 +46,14 @@ flowchart LR
   O --> R[calcular_ruta_despacho<br/>CVRP + grafo]
   O --> A[registrar_despacho<br/>control de campos]
   R --> F[mapa_despacho.html<br/>folium]
+  F -->|GET /mapa| W
 ```
 
 | Módulo | Archivo | Qué hace |
 |---|---|---|
+| Interfaz | `web/index.html` | Chat, adjuntos, panel de casos de prueba; sin librerías externas |
+| Servidor | `servidor.py` | API JSON (`/api/chat`, `/api/casos`, `/api/casos/ejecutar`, `/api/pytest`, `/api/registro`, `/api/reiniciar`, `/api/estado`) y archivos estáticos; un turno del agente a la vez |
+| Casos de prueba | `casos.py` | Escenario completo + casos de control 1-6 con su veredicto por palabras clave |
 | Normativa | `agentes/normativa.py` | Chunk por sección numerada, metadata `seccion`/`cita`, prompt con "No tengo esa información" |
 | Lugares | `agentes/lugares.py` | 1 chunk por ficha, lat/lon en metadata, desambiguación por umbral 0.03, respaldo por nombre exacto/difuso |
 | Multimodal | `agentes/multimodal.py` | Few-Shot → JSON; rechaza notas sin `mercado` o `cajas` (política §11) |
@@ -64,4 +87,5 @@ flowchart LR
 - Tiempo de recarga en planta entre viajes se asume 0 (la política no lo define).
 - Búsqueda exhaustiva limitada a 6 paradas.
 - Umbral de desambiguación y de coincidencia difusa a calibrar con los datos reales.
-- El código se entregó sin ejecutar: validar con `pytest` y los scripts `run_*` antes de grabar el video.
+- La interfaz web se probó con un orquestador simulado; validar con la API key real (`pytest` y el botón CASOS DE PRUEBA) antes de grabar el video.
+- La interfaz y el servidor son locales de un solo usuario: el servidor no tiene autenticación y por eso solo escucha en `127.0.0.1`.
