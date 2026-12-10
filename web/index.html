@@ -52,10 +52,16 @@ aside h2:first-child{margin-top:0}
 .btn::before{content:"> "}
 .btn:hover::before{content:"\25B6 "}
 
+.traza-estado{font-size:9px}
+.registro{border-top:var(--px) solid var(--azul);background:var(--gris-claro);font-size:8px;min-width:0}
+.registro summary{cursor:pointer;padding:4px 16px;background:var(--azul);color:var(--gris)}
+#trazas{max-height:90px;overflow-y:auto;padding:6px 16px;overflow-wrap:anywhere}
+.traza{align-self:flex-start;max-width:100%;font-size:10px;flex-shrink:0;margin-top:-12px;overflow-wrap:anywhere}
+.traza button{background:none;border:0;cursor:pointer;text-decoration:underline;margin-left:8px}
 .flota{font-size:9px;border:var(--px) dashed var(--azul);padding:8px 10px}
 .flota div{display:flex;justify-content:space-between;gap:6px}
 
-.chat{display:grid;grid-template-rows:1fr auto;min-height:0;min-width:0}
+.chat{display:grid;grid-template-rows:1fr auto auto;min-height:0;min-width:0}
 #log{overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:18px;scrollbar-width:auto;
   scrollbar-color:var(--azul) var(--gris)}
 #log::-webkit-scrollbar{width:14px}
@@ -141,6 +147,9 @@ footer span{display:inline-block;padding-left:100%;animation:marquee 28s linear 
 
   <main>
     <aside>
+      <h2>TRAZABILIDAD</h2>
+      <div class="traza-estado" role="status">PHOENIX: <span id="traza-estado">INICIANDO</span></div>
+      <button class="btn" id="b-traza">Panel Phoenix</button>
       <h2>ORDENES</h2>
       <button class="btn fuerte" id="b-adjuntar">Adjuntar nota</button>
       <button class="btn" id="b-mapa">Abrir mapa</button>
@@ -154,6 +163,10 @@ footer span{display:inline-block;padding-left:100%;animation:marquee 28s linear 
 
     <section class="chat">
       <div id="log" aria-live="polite"></div>
+      <details class="registro" open>
+        <summary>LOGS DE TRAZABILIDAD</summary>
+        <div id="trazas" hx-get="/trazas" hx-trigger="load, every 2s">Cargando...</div>
+      </details>
       <div class="entrada">
         <div id="adjunto"><img id="mini" alt=""><span id="nombre-adj"></span>
           <button class="btn" id="b-quitar" style="width:auto;padding:4px 8px">Quitar</button></div>
@@ -182,6 +195,7 @@ footer span{display:inline-block;padding-left:100%;animation:marquee 28s linear 
   </div>
 </div>
 
+<script src="/static/htmx.min.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -218,6 +232,12 @@ function tarjetaMapa(){
   const b = document.createElement("button"); b.className = "btn fuerte"; b.textContent = "Abrir mapa";
   b.onclick = abrirMapa; t.appendChild(b); log.appendChild(t); bajar();
 }
+function lineaTraza(resumen){
+  const d = document.createElement("div"); d.className = "traza";
+  d.textContent = resumen;
+  const b = document.createElement("button"); b.textContent = "Ver en Phoenix";
+  b.onclick = abrirPhoenix; d.appendChild(b); log.appendChild(d); bajar();
+}
 function bajar(){log.scrollTop = log.scrollHeight}
 
 const BIENVENIDA =
@@ -234,9 +254,27 @@ async function api(ruta, cuerpo){
   return d;
 }
 function ponerEstado(t, parpadea){$("estado").innerHTML = (parpadea?'<span class="parpadeo">&#9608;</span> ':'&#9632; ') + t}
+let traza = {estado:"sin_iniciar", detalle:"", url:""};
+const ESTADOS_TRAZA = {activo:"ACTIVA", iniciando:"INICIANDO", no_instalado:"NO INSTALADO", error:"ERROR"};
+function ponerTraza(t){
+  if(!t) return;
+  traza = t; $("traza-estado").textContent = ESTADOS_TRAZA[t.estado] || "INICIANDO";
+}
+/* Phoenix puede tardar más que el orquestador: se sigue consultando hasta que quede activo o falle */
+async function seguirTraza(){
+  try{ ponerTraza((await api("/api/estado")).traza) }catch(_){}
+  if(traza.estado==="sin_iniciar" || traza.estado==="iniciando") setTimeout(seguirTraza,1500);
+}
+function abrirPhoenix(){
+  if(traza.estado==="activo") window.open(traza.url,"_blank","noopener");
+  else if(traza.estado==="no_instalado") agregar("sistema","Phoenix no está instalado. Detenga el servidor y ejecute `pip install -r requirements.txt`.",{error:true});
+  else if(traza.estado==="error") agregar("sistema","Phoenix no pudo iniciar: " + traza.detalle,{error:true});
+  else agregar("sistema","Phoenix todavía está iniciando (la primera vez tarda unos segundos). Vuelva a pulsar el botón en un momento.");
+}
 async function revisarEstado(){
   try{
     const e = await api("/api/estado");
+    ponerTraza(e.traza);
     const f = $("flota"); f.textContent = "";
     for(const [k,v] of Object.entries(e.flota)){
       const d = document.createElement("div"); d.innerHTML = "<span></span><span></span>";
@@ -244,7 +282,7 @@ async function revisarEstado(){
       f.appendChild(d);
     }
     if(e.error){ponerEstado("SIN SERVICIO",false); if(!revisarEstado.avisado){revisarEstado.avisado=true;agregar("sistema",e.error,{error:true})} return}
-    if(e.listo){ponerEstado("OPERATIVO",false); return}
+    if(e.listo){ponerEstado("OPERATIVO",false); seguirTraza(); return}
     ponerEstado("CONECTANDO",true); setTimeout(revisarEstado,1200);
   }catch(_){ponerEstado("SERVIDOR NO RESPONDE",true); setTimeout(revisarEstado,2500)}
 }
@@ -269,6 +307,7 @@ async function turno(t, {adj=null, usarNota=false} = {}){
     const r = await api("/api/chat",{texto:t,hilo,usar_nota:usarNota,
       imagen: adj ? {nombre:adj.nombre,base64:adj.base64} : null});
     quitarPensando(); agregar("sistema", r.respuesta);
+    if(r.resumen) lineaTraza(r.resumen);
     if(r.mapa_nuevo) tarjetaMapa();
     return r.respuesta;
   }catch(e){
@@ -316,6 +355,7 @@ function abrirMapa(){
   });
 }
 $("b-mapa").onclick = abrirMapa;
+$("b-traza").onclick = abrirPhoenix;
 $("b-registro").onclick = async ()=>{
   try{
     const r = await api("/api/registro");

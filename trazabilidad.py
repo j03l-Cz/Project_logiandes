@@ -169,10 +169,14 @@ class ResumenTurno(BaseCallbackHandler):
         return self.entrada + self.salida
 
     def texto(self) -> str:
-        segundos = f"{time.perf_counter() - self._t0:.1f}".replace(".", ",")
+        duracion = time.perf_counter() - self._t0
+        segundos = f"{duracion:.1f}".replace(".", ",")
+        # tokens generados entre el tiempo total del turno (incluye herramientas y red)
+        velocidad = f"{self.salida / max(duracion, 0.001):.1f}".replace(".", ",")
         unicas = list(dict.fromkeys(self.herramientas))
         herramientas = ", ".join(unicas) if unicas else "ninguna"
         tokens = (f"{_miles(self.tokens)} tokens ({_miles(self.entrada)} entrada, {_miles(self.salida)} salida)"
                   if self.tokens else "tokens no informados")
         llamadas = f"{self.llamadas} llamada al modelo" if self.llamadas == 1 else f"{self.llamadas} llamadas al modelo"
-        return f"Herramientas: {herramientas}  ·  {tokens}  ·  {llamadas}  ·  {segundos} s"
+        return (f"Herramientas: {herramientas}  ·  {tokens}  ·  {llamadas}  ·  {segundos} s"
+                + (f"  ·  {velocidad} tokens/s" if self.salida else ""))

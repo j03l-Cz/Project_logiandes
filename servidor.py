@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import html
 import io
 import json
 import mimetypes
@@ -21,6 +22,7 @@ import threading
 import time
 import uuid
 import webbrowser
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -39,6 +41,20 @@ EXT_IMAGEN = {".png", ".jpg", ".jpeg", ".webp"}
 
 # El orquestador y ULTIMO_PLAN (tools/rutas.py) son estado compartido: un turno a la vez.
 CANDADO_AGENTE = threading.Lock()
+
+
+TRAZAS: deque[str] = deque(maxlen=50)   # últimos turnos, para la consola y el panel web
+
+
+def anotar(linea: str) -> None:
+    linea = f"[{time.strftime('%H:%M:%S')}] {linea}"
+    TRAZAS.appendleft(linea)
+    print(linea, flush=True)
+
+
+def trazas_html() -> str:
+    """Fragmento HTML que pide HTMX. Todo se escapa: incluye texto escrito por el usuario."""
+    return "".join(f"<div>{html.escape(t)}</div>" for t in list(TRAZAS)) or "<div>Sin mensajes todavía.</div>"
 
 
 class Backend:
@@ -171,6 +187,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._archivo(destino)
             else:
                 self._json({"error": "No encontrado"}, 404)
+        elif ruta == "/trazas":
+            cuerpo = trazas_html().encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(cuerpo)
         elif ruta == "/mapa":
             self._archivo(MAPA_PATH, "text/html; charset=utf-8")
         elif ruta == "/api/estado":
@@ -227,7 +251,13 @@ class Handler(BaseHTTPRequestHandler):
         if not texto:
             raise ValueError("Mensaje vacío.")
         para_agente = f"[Imagen adjunta: {ruta_img}] {texto}" if ruta_img else texto
-        respuesta, mapa_nuevo, resumen = BACKEND.preguntar(para_agente, hilo)
+        pregunta = " ".join((datos.get("texto") or "Lea esta nota de pedido.").split())[:60]
+        try:
+            respuesta, mapa_nuevo, resumen = BACKEND.preguntar(para_agente, hilo)
+        except Exception as e:
+            anotar(f'"{pregunta}" | ERROR: {str(e)[:200]}')
+            raise
+        anotar(f'"{pregunta}" | {resumen}')
         self._json({"respuesta": respuesta, "mapa_nuevo": mapa_nuevo, "resumen": resumen})
 
 

@@ -32,3 +32,9 @@ def test_resumen_sin_tokens_ni_herramientas():
 def test_puerto_inactivo_y_url():
     assert T.puerto_activo(1) is False
     assert T.PHOENIX_URL.startswith("http://localhost:")
+
+
+def test_resumen_incluye_tokens_por_segundo():
+    r = T.ResumenTurno()
+    r.on_llm_end(_respuesta(100, 50))
+    assert "tokens/s" in r.texto()

@@ -36,7 +36,8 @@ Pantalla única en blanco y negro con tipografía *Press Start 2P* y estética d
 ## Trazabilidad con Phoenix
 - `python servidor.py` arranca Phoenix en segundo plano (`trazabilidad.py`) y lo apaga al detener el servidor con `Ctrl+C`. Cerrar la pestaña del navegador no detiene nada.
 - Botón **Panel Phoenix** → proyecto *LogiAndes*: cada mensaje es una traza con las herramientas llamadas, los tokens de cada llamada a Gemini y los tiempos. Cada conversación es una sesión (`thread_id`).
-- Bajo cada respuesta se muestra un resumen: herramientas, tokens (entrada/salida), llamadas al modelo y segundos.
+- Bajo cada respuesta se muestra un resumen: herramientas, tokens (entrada/salida), llamadas al modelo, segundos y tokens por segundo. La misma línea se imprime en la consola del servidor; el log de Phoenix está en `.phoenix/phoenix.log`.
+- El panel **Logs de trazabilidad** de la interfaz (HTMX, incluido en `web/htmx.min.js`) muestra los últimos 50 mensajes y sus errores.
 - Las trazas se guardan en `.phoenix/`. Si Phoenix no está instalado, la app funciona igual, sin trazabilidad.
 - El puerto se cambia con `PHOENIX_PORT` en `.env`.
 
