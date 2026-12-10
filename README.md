@@ -1,6 +1,8 @@
 # LogiAndes — Asistente multiagente de despacho
 
-**Integrantes:** _(completar)_ · **Empresa:** LogiAndes S.A. (lácteos, Quito)
+**Integrantes:** _
+Thomas Cortez Villon
+_ · **Empresa:** LogiAndes S.A. (lácteos, Quito)
 
 Asistente de logística con orquestador LangChain 1.x + Gemini que responde normativa (RAG), ubica mercados (RAG),
 lee notas de pedido (multimodal), calcula rutas CVRP sobre el grafo vial, registra despachos y dibuja el mapa.
