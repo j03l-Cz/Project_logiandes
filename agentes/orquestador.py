@@ -20,8 +20,10 @@ def crear_orquestador():
                         checkpointer=InMemorySaver())
 
 
-def conversar(agente, texto: str, thread_id: str = "usuario-1") -> str:
+def conversar(agente, texto: str, thread_id: str = "usuario-1", callbacks=None) -> str:
     """Un turno de conversación; la memoria se guarda por thread_id."""
-    res = agente.invoke({"messages": [{"role": "user", "content": texto}]},
-                        config={"configurable": {"thread_id": thread_id}})
+    config = {"configurable": {"thread_id": thread_id}}
+    if callbacks:
+        config["callbacks"] = callbacks
+    res = agente.invoke({"messages": [{"role": "user", "content": texto}]}, config=config)
     return texto_de(res["messages"][-1])

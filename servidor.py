@@ -3,6 +3,7 @@
 Ejecutar:  python servidor.py            ->  http://127.0.0.1:8000
            python servidor.py --puerto 9000 --no-abrir
 
+Arranca Arize Phoenix en segundo plano (trazabilidad.py) y lo apaga al detener el servidor.
 El navegador habla con el orquestador (agentes/orquestador.py) por una API JSON mínima.
 Solo escucha en 127.0.0.1: no se expone a la red.
 """
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import trazabilidad as traz
 from casos import CASOS
 from config import FLOTA, MAPA_PATH, NOTA_PATH, RAIZ, REGISTRO_PATH
 
@@ -47,12 +49,16 @@ class Backend:
         self.conversar = None
         self.error: str | None = None
         self.listo = threading.Event()
+        self.phoenix = traz.ServidorPhoenix()
 
     def iniciar(self) -> None:
         if not os.environ.get("GOOGLE_API_KEY"):
             self.error = "Falta GOOGLE_API_KEY. Copie .env.example como .env, escriba la clave y reinicie."
             self.listo.set()
             return
+        # Phoenix arranca en paralelo para no retrasar el chat
+        threading.Thread(target=self.phoenix.iniciar, daemon=True).start()
+        traz.registrar_trazas()                # antes de crear el orquestador, para que se instrumente
         try:
             from agentes.orquestador import conversar, crear_orquestador
             self.agente = crear_orquestador()
@@ -62,16 +68,18 @@ class Backend:
         finally:
             self.listo.set()
 
-    def preguntar(self, texto: str, hilo: str) -> tuple[str, bool]:
-        """Un turno. Devuelve (respuesta, ¿se generó un mapa nuevo?)."""
+    def preguntar(self, texto: str, hilo: str) -> tuple[str, bool, str]:
+        """Un turno. Devuelve (respuesta, ¿se generó un mapa nuevo?, resumen de trazabilidad)."""
         self.listo.wait()
         if self.agente is None:
             raise RuntimeError(self.error or "El orquestador no está disponible.")
         with CANDADO_AGENTE:
             antes = MAPA_PATH.stat().st_mtime if MAPA_PATH.exists() else 0.0
+            resumen = traz.ResumenTurno()      # incluye los reintentos: esos tokens también se gastan
             for intento in range(REINTENTOS + 1):
                 try:
-                    respuesta = self.conversar(self.agente, texto, hilo)
+                    with traz.sesion(hilo):
+                        respuesta = self.conversar(self.agente, texto, hilo, callbacks=[resumen])
                     break
                 except Exception as e:  # noqa: BLE001
                     transitorio = any(k in str(e) for k in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"))
@@ -79,7 +87,7 @@ class Backend:
                         raise
                     time.sleep(5 * (intento + 1))   # Gemini saturado: espera 5 s, 10 s, 15 s y reintenta
             mapa_nuevo = MAPA_PATH.exists() and MAPA_PATH.stat().st_mtime > antes
-        return respuesta or "(sin respuesta)", mapa_nuevo
+        return respuesta or "(sin respuesta)", mapa_nuevo, resumen.texto()
 
 
 BACKEND = Backend()
@@ -170,7 +178,10 @@ class Handler(BaseHTTPRequestHandler):
                         "error": BACKEND.error,
                         "flota": FLOTA,
                         "hay_mapa": MAPA_PATH.exists(),
-                        "hay_registro": REGISTRO_PATH.exists()})
+                        "hay_registro": REGISTRO_PATH.exists(),
+                        "traza": {"estado": BACKEND.phoenix.estado,
+                                  "detalle": BACKEND.phoenix.detalle,
+                                  "url": f"{traz.PHOENIX_URL}/projects"}})
         elif ruta == "/api/casos":
             self._json(CASOS)
         elif ruta == "/api/nota":
@@ -216,8 +227,8 @@ class Handler(BaseHTTPRequestHandler):
         if not texto:
             raise ValueError("Mensaje vacío.")
         para_agente = f"[Imagen adjunta: {ruta_img}] {texto}" if ruta_img else texto
-        respuesta, mapa_nuevo = BACKEND.preguntar(para_agente, hilo)
-        self._json({"respuesta": respuesta, "mapa_nuevo": mapa_nuevo})
+        respuesta, mapa_nuevo, resumen = BACKEND.preguntar(para_agente, hilo)
+        self._json({"respuesta": respuesta, "mapa_nuevo": mapa_nuevo, "resumen": resumen})
 
 
 def main() -> None:
@@ -238,6 +249,12 @@ def main() -> None:
         print("\nServidor detenido.")
     finally:
         servidor.server_close()
+        try:                                   # envía las trazas pendientes antes de apagar Phoenix
+            from opentelemetry import trace
+            trace.get_tracer_provider().force_flush()
+        except Exception:  # noqa: BLE001      # sin Phoenix no hay nada que enviar
+            pass
+        BACKEND.phoenix.detener()
 
 
 if __name__ == "__main__":

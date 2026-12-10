@@ -26,11 +26,19 @@ Pantalla única en blanco y negro con tipografía *Press Start 2P* y estética d
 | Abrir mapa | Abre `mapa_despacho.html` (folium) en otra pestaña |
 | Ver registro | Muestra `registro_despachos.txt` en el chat |
 | **Casos de prueba** | Un panel permite elegir el escenario completo o un caso de control 1-6 (o todos); la conversación y las respuestas aparecen en el chat principal, con un veredicto `OK`/`REVISAR`. También corre los controles sin LLM con `pytest` |
+| Panel Phoenix | Abre el panel de trazas (`http://localhost:6006`); al lado se ve el estado de Phoenix |
 | Nueva sesión | Limpia el chat, genera otro `thread_id` y descarta el último plan calculado |
 
 **Fuente sin internet:** la página pide la fuente a Google Fonts. Para usarla offline, descarga `PressStart2P-Regular.ttf` y guárdala en `web/fonts/`; se carga automáticamente. Sin fuente cae a monoespaciada.
 
 **Casos de prueba:** definidos como datos en `casos.py`. Cada caso se escribe en el chat como si lo enviara el usuario, en una sesión nueva (memoria aislada), y termina con un veredicto por palabras clave (`OK` / `REVISAR`); si dice `REVISAR`, se lee la respuesta a mano. Si Gemini responde 503 (saturado), el servidor reintenta hasta 3 veces.
+
+## Trazabilidad con Phoenix
+- `python servidor.py` arranca Phoenix en segundo plano (`trazabilidad.py`) y lo apaga al detener el servidor con `Ctrl+C`. Cerrar la pestaña del navegador no detiene nada.
+- Botón **Panel Phoenix** → proyecto *LogiAndes*: cada mensaje es una traza con las herramientas llamadas, los tokens de cada llamada a Gemini y los tiempos. Cada conversación es una sesión (`thread_id`).
+- Bajo cada respuesta se muestra un resumen: herramientas, tokens (entrada/salida), llamadas al modelo y segundos.
+- Las trazas se guardan en `.phoenix/`. Si Phoenix no está instalado, la app funciona igual, sin trazabilidad.
+- El puerto se cambia con `PHOENIX_PORT` en `.env`.
 
 ## Arquitectura
 ```mermaid
@@ -53,6 +61,7 @@ flowchart LR
 |---|---|---|
 | Interfaz | `web/index.html` | Chat, adjuntos, panel de casos de prueba; sin librerías externas |
 | Servidor | `servidor.py` | API JSON (`/api/chat`, `/api/casos`, `/api/nota`, `/api/pytest`, `/api/registro`, `/api/reiniciar`, `/api/estado`) y archivos estáticos; un turno del agente a la vez |
+| Trazabilidad | `trazabilidad.py` | Servidor Phoenix, registro de trazas y resumen por turno |
 | Casos de prueba | `casos.py` | Escenario completo + casos de control 1-6 con su veredicto por palabras clave |
 | Normativa | `agentes/normativa.py` | Chunk por sección numerada, metadata `seccion`/`cita`, prompt con "No tengo esa información" |
 | Lugares | `agentes/lugares.py` | 1 chunk por ficha, lat/lon en metadata, desambiguación por umbral 0.03, respaldo por nombre exacto/difuso |

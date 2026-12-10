@@ -11,3 +11,10 @@ folium
 pillow
 python-dotenv
 pytest
+# --- Trazabilidad (Phoenix). Versiones fijadas: con otras, Phoenix falla al arrancar
+#     (ImportError: LoggingHandler) o choca con langchain-google-genai.
+arize-phoenix==21.0.0
+arize-phoenix-otel
+openinference-instrumentation-langchain
+opentelemetry-sdk<1.46
+opentelemetry-exporter-otlp<1.46
