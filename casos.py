@@ -1,9 +1,10 @@
-"""Casos de prueba del enunciado, como datos. Los consume la interfaz web (botón CASOS DE PRUEBA).
+"""Casos de prueba del enunciado, como datos. Los consume la interfaz web (botón CASOS DE PRUEBA),
+que los escribe en el chat principal como si los enviara el usuario.
 
 Cada caso se ejecuta en su propio hilo de conversación (memoria aislada).
 - "turnos": mensajes que se envían en orden. "{NOTA}" se reemplaza por la ruta de la nota de pedido.
-- "espera": palabras clave (cualquiera) que deberían aparecer en la ÚLTIMA respuesta. Es un veredicto
-  automático orientativo: si no aparecen, el caso queda como REVISAR y se lee la respuesta a mano.
+- "espera": palabras clave (cualquiera) que deberían aparecer en la ÚLTIMA respuesta. La interfaz las usa para
+  un veredicto orientativo (OK / REVISAR): si no aparecen, se lee la respuesta a mano.
 """
 from __future__ import annotations
 
@@ -47,12 +48,3 @@ CASOS = [
      "espera": ["restring", "pico y placa", "115"]},
 ]
 
-
-def caso_por_id(caso_id: str) -> dict | None:
-    return next((c for c in CASOS if c["id"] == caso_id), None)
-
-
-def veredicto(caso: dict, ultima_respuesta: str) -> str:
-    """OK si aparece alguna palabra clave esperada; REVISAR si no (lectura manual)."""
-    r = (ultima_respuesta or "").lower()
-    return "OK" if any(k in r for k in caso["espera"]) else "REVISAR"

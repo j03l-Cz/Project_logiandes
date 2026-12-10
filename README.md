@@ -8,7 +8,7 @@ lee notas de pedido (multimodal), calcula rutas CVRP sobre el grafo vial, regist
 ## Instalación y uso
 ```bash
 pip install -r requirements.txt #  python -m pip install -r requirements.txt
-cp .env.example .env        #  GOOGLE_API_KEY=...
+cp .env.example .env        # GOOGLE_API_KEY=...
 python indexar.py           # crea las colecciones Chroma (normativa, lugares)
 python servidor.py          # abre la interfaz en http://127.0.0.1:8000
 pytest tests/               # controles sin LLM (también disponibles desde la interfaz)
@@ -25,12 +25,12 @@ Pantalla única en blanco y negro con tipografía *Press Start 2P* y estética d
 | Adjuntar nota | Sube la imagen de la nota de pedido (PNG/JPG/WEBP, máx. 8 MB, validada en el servidor) |
 | Abrir mapa | Abre `mapa_despacho.html` (folium) en otra pestaña |
 | Ver registro | Muestra `registro_despachos.txt` en el chat |
-| **Casos de prueba** | Ejecuta el escenario completo y los casos de control 1-6 (uno o todos), o los controles sin LLM con `pytest` |
+| **Casos de prueba** | Un panel permite elegir el escenario completo o un caso de control 1-6 (o todos); la conversación y las respuestas aparecen en el chat principal, con un veredicto `OK`/`REVISAR`. También corre los controles sin LLM con `pytest` |
 | Nueva sesión | Limpia el chat, genera otro `thread_id` y descarta el último plan calculado |
 
 **Fuente sin internet:** la página pide la fuente a Google Fonts. Para usarla offline, descarga `PressStart2P-Regular.ttf` y guárdala en `web/fonts/`; se carga automáticamente. Sin fuente cae a monoespaciada.
 
-**Casos de prueba:** definidos como datos en `casos.py`. Cada caso corre en su propio hilo de conversación y recibe un veredicto automático por palabras clave (`OK` / `REVISAR`); si dice `REVISAR`, se lee la respuesta a mano.
+**Casos de prueba:** definidos como datos en `casos.py`. Cada caso se escribe en el chat como si lo enviara el usuario, en una sesión nueva (memoria aislada), y termina con un veredicto por palabras clave (`OK` / `REVISAR`); si dice `REVISAR`, se lee la respuesta a mano. Si Gemini responde 503 (saturado), el servidor reintenta hasta 3 veces.
 
 ## Arquitectura
 ```mermaid
@@ -52,7 +52,7 @@ flowchart LR
 | Módulo | Archivo | Qué hace |
 |---|---|---|
 | Interfaz | `web/index.html` | Chat, adjuntos, panel de casos de prueba; sin librerías externas |
-| Servidor | `servidor.py` | API JSON (`/api/chat`, `/api/casos`, `/api/casos/ejecutar`, `/api/pytest`, `/api/registro`, `/api/reiniciar`, `/api/estado`) y archivos estáticos; un turno del agente a la vez |
+| Servidor | `servidor.py` | API JSON (`/api/chat`, `/api/casos`, `/api/nota`, `/api/pytest`, `/api/registro`, `/api/reiniciar`, `/api/estado`) y archivos estáticos; un turno del agente a la vez |
 | Casos de prueba | `casos.py` | Escenario completo + casos de control 1-6 con su veredicto por palabras clave |
 | Normativa | `agentes/normativa.py` | Chunk por sección numerada, metadata `seccion`/`cita`, prompt con "No tengo esa información" |
 | Lugares | `agentes/lugares.py` | 1 chunk por ficha, lat/lon en metadata, desambiguación por umbral 0.03, respaldo por nombre exacto/difuso |

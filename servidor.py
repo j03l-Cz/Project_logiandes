@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,13 +25,14 @@ from pathlib import Path
 
 from PIL import Image
 
-from casos import CASOS, caso_por_id, veredicto
+from casos import CASOS
 from config import FLOTA, MAPA_PATH, NOTA_PATH, RAIZ, REGISTRO_PATH
 
 WEB_DIR = RAIZ / "web"
 SUBIDAS_DIR = RAIZ / "imagenes" / "subidas"
 MAX_BODY = 12 * 1024 * 1024        # 12 MB por petición (incluye la imagen en base64)
 MAX_IMAGEN = 8 * 1024 * 1024       # 8 MB por imagen
+REINTENTOS = 3                     # reintentos ante 503/429 de Gemini
 EXT_IMAGEN = {".png", ".jpg", ".jpeg", ".webp"}
 
 # El orquestador y ULTIMO_PLAN (tools/rutas.py) son estado compartido: un turno a la vez.
@@ -67,7 +69,15 @@ class Backend:
             raise RuntimeError(self.error or "El orquestador no está disponible.")
         with CANDADO_AGENTE:
             antes = MAPA_PATH.stat().st_mtime if MAPA_PATH.exists() else 0.0
-            respuesta = self.conversar(self.agente, texto, hilo)
+            for intento in range(REINTENTOS + 1):
+                try:
+                    respuesta = self.conversar(self.agente, texto, hilo)
+                    break
+                except Exception as e:  # noqa: BLE001
+                    transitorio = any(k in str(e) for k in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"))
+                    if not transitorio or intento == REINTENTOS:
+                        raise
+                    time.sleep(5 * (intento + 1))   # Gemini saturado: espera 5 s, 10 s, 15 s y reintenta
             mapa_nuevo = MAPA_PATH.exists() and MAPA_PATH.stat().st_mtime > antes
         return respuesta or "(sin respuesta)", mapa_nuevo
 
@@ -93,26 +103,6 @@ def guardar_imagen(nombre: str, b64: str) -> Path:
     destino = SUBIDAS_DIR / f"{uuid.uuid4().hex}{ext}"   # nombre propio: nunca el del cliente
     destino.write_bytes(datos)
     return destino
-
-
-def ejecutar_caso(caso: dict) -> dict:
-    hilo = f"caso-{caso['id']}-{uuid.uuid4().hex[:6]}"
-    pasos, ultima, mapa = [], "", False
-    for turno in caso["turnos"]:
-        pregunta = turno.replace("{NOTA}", str(NOTA_PATH))
-        try:
-            ultima, m = BACKEND.preguntar(pregunta, hilo)
-            mapa = mapa or m
-        except Exception as e:  # noqa: BLE001
-            ultima = f"ERROR: {str(e)[:400]}"
-            pasos.append({"pregunta": pregunta.replace(str(NOTA_PATH), "nota_pedido_san_roque.png"),
-                          "respuesta": ultima})
-            return {"id": caso["id"], "titulo": caso["titulo"], "veredicto": "ERROR", "pasos": pasos,
-                    "mapa_nuevo": mapa}
-        pasos.append({"pregunta": pregunta.replace(str(NOTA_PATH), "nota_pedido_san_roque.png"),
-                      "respuesta": ultima})
-    return {"id": caso["id"], "titulo": caso["titulo"], "veredicto": veredicto(caso, ultima),
-            "pasos": pasos, "mapa_nuevo": mapa}
 
 
 def ejecutar_pytest() -> dict:
@@ -182,7 +172,9 @@ class Handler(BaseHTTPRequestHandler):
                         "hay_mapa": MAPA_PATH.exists(),
                         "hay_registro": REGISTRO_PATH.exists()})
         elif ruta == "/api/casos":
-            self._json([{k: c[k] for k in ("id", "titulo", "descripcion", "usa_nota")} for c in CASOS])
+            self._json(CASOS)
+        elif ruta == "/api/nota":
+            self._archivo(NOTA_PATH)
         elif ruta == "/api/registro":
             texto = REGISTRO_PATH.read_text(encoding="utf-8") if REGISTRO_PATH.exists() else ""
             self._json({"texto": texto})
@@ -195,16 +187,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if ruta == "/api/chat":
                 self._chat()
-            elif ruta == "/api/casos/ejecutar":
-                datos = self._leer_json()
-                if datos.get("id") == "todos":
-                    self._json({"resultados": [ejecutar_caso(c) for c in CASOS]})
-                else:
-                    caso = caso_por_id(str(datos.get("id", "")))
-                    if not caso:
-                        self._json({"error": "Caso desconocido"}, 404)
-                        return
-                    self._json({"resultados": [ejecutar_caso(caso)]})
             elif ruta == "/api/pytest":
                 self._json(ejecutar_pytest())
             elif ruta == "/api/reiniciar":
@@ -227,6 +209,9 @@ class Handler(BaseHTTPRequestHandler):
         ruta_img = None
         if imagen:
             ruta_img = guardar_imagen(str(imagen.get("nombre", "")), str(imagen.get("base64", "")))
+        elif datos.get("usar_nota") and NOTA_PATH.exists():
+            ruta_img = NOTA_PATH                       # casos de prueba: la nota de pedido del enunciado
+        if ruta_img:
             texto = texto or "Lee esta nota de pedido."
         if not texto:
             raise ValueError("Mensaje vacío.")

@@ -3,16 +3,17 @@ from __future__ import annotations
 import folium
 from config import MAPA_PATH
 
-# Mosaicos CARTO: gratuitos, sin API key y sin bloqueo por "Referer" (a diferencia de tile.openstreetmap.org).
-TILES_URL = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-TILES_ATTR = "&copy; OpenStreetMap contributors &copy; CARTO"
+# Mosaicos Esri World Street Map: gratuitos y SIN API key (CARTO ya la exige). Alternativa sin clave:
+# "OpenStreetMap" (solo funciona si el mapa se abre desde http://, como hace servidor.py, no con doble clic).
+TILES_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+TILES_ATTR = "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, OpenStreetMap contributors"
 
 COLORES = ["#d62728", "#1f77b4", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b"]
 
 
 def generar_mapa(plan: dict, G, ruta=MAPA_PATH) -> str:
     planta = plan["planta"]
-    m = folium.Map(location=[planta["lat"], planta["lon"]], zoom_start=12, tiles=TILES_URL, attr=TILES_ATTR)
+    m = folium.Map(location=[planta["lat"], planta["lon"]], zoom_start=12, tiles=TILES_URL, attr=TILES_ATTR, max_zoom=19)
     folium.Marker([planta["lat"], planta["lon"]], tooltip="Planta LogiAndes (Quito Sur)",
                   icon=folium.Icon(color="black", icon="home")).add_to(m)
     for k, viaje in enumerate(plan["viajes"]):
