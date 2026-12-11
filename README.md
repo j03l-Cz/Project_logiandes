@@ -2,6 +2,7 @@
 
 **Integrantes:** _
 Thomas Cortez Villon
+Naholy Cantos Pluas
 _ · **Empresa:** LogiAndes S.A. (lácteos, Quito)
 
 Asistente de logística con orquestador LangChain 1.x + Gemini que responde normativa (RAG), ubica mercados (RAG),
