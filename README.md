@@ -18,6 +18,7 @@ python indexar.py           # crea las colecciones Chroma (normativa, lugares)
 python servidor.py          # abre la interfaz en http://127.0.0.1:8000
 pytest tests/               # controles sin LLM (también disponibles desde la interfaz)
 ```
+
 `python servidor.py --puerto 9000 --no-abrir` cambia el puerto y evita abrir el navegador. El servidor solo escucha en `127.0.0.1`.
 El grafo (`datos_mapa/grafo_logiandes_drive.graphml`) se carga desde disco: la ruta funciona sin internet.
 
@@ -108,6 +109,14 @@ flowchart LR
 ---
 
 ## Análisis de resultados
+
+
+```bash
+python -X utf8 notebooks/comparacion_rutas.py > rutas.txt
+python -X utf8 notebooks/experimento_top_k.py > top_k.txt
+python -X utf8 notebooks/tokens_clase1.py > tokens.txt
+```
+
 
 ### 1. Casos de prueba
 
