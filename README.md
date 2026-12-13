@@ -7,6 +7,7 @@
 - Antonhy López Macías 
 
 **Empresa:** LogiAndes S.A. (lácteos, Quito)
+**Video de demostración:** https://www.dropbox.com/scl/fi/9t87awlp8rlxtiirgjuq4/lv_0_20261213011422.mp4?rlkey=zms5f97rvg6y5jxbo7r0t0ufa&st=lfw9eowl&dl=0
 
 Asistente de logística con orquestador LangChain 1.x + Gemini que responde normativa (RAG), ubica mercados (RAG),
 lee notas de pedido (multimodal), calcula rutas CVRP sobre el grafo vial, registra despachos y dibuja el mapa.
