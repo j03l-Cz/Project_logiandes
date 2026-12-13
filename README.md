@@ -4,6 +4,7 @@
 - Thomas Cortez Villon
 - Naholy Cantos Pluas
 - Coyago Zambrano Joel
+- Antonhy Alexander López 
 
 **Empresa:** LogiAndes S.A. (lácteos, Quito)
 
