@@ -1,9 +1,11 @@
 # LogiAndes — Asistente multiagente de despacho
 
-**Integrantes:** _
-Thomas Cortez Villon
-Naholy Cantos Pluas
-_ · **Empresa:** LogiAndes S.A. (lácteos, Quito)
+## **Integrantes:** 
+- Thomas Cortez Villon
+- Naholy Cantos Pluas
+- Coyago Zambrano Joel
+
+**Empresa:** LogiAndes S.A. (lácteos, Quito)
 
 Asistente de logística con orquestador LangChain 1.x + Gemini que responde normativa (RAG), ubica mercados (RAG),
 lee notas de pedido (multimodal), calcula rutas CVRP sobre el grafo vial, registra despachos y dibuja el mapa.
@@ -102,3 +104,73 @@ flowchart LR
 - Umbral de desambiguación y de coincidencia difusa a calibrar con los datos reales.
 - La interfaz web se probó con un orquestador simulado; validar con la API key real (`pytest` y el botón CASOS DE PRUEBA) antes de grabar el video.
 - La interfaz y el servidor son locales de un solo usuario: el servidor no tiene autenticación y por eso solo escucha en `127.0.0.1`.
+
+---
+
+## Análisis de resultados
+
+### 1. Casos de prueba
+
+| Caso | Resultado | Observación |
+|---|---|---|
+| Escenario completo | OK | 350 cajas, 3 viajes, 49,59 km, 299 min, USD 110,49. Registró tras recibir conductor y confirmación |
+| 1. Multa por doble fila | OK | USD 60, citando Reglamento §8 |
+| 2. Precio de la leche | OK | No inventó el dato |
+| 3. Mercado ambiguo | OK, con observación | Pidió aclaración, pero omitió San Roque |
+| 4. Registro sin conductor | OK | Pidió el nombre y no registró |
+| 5. Pico y placa: LA-02 lunes | OK | Advirtió y propuso LA-01 o LA-03 |
+| 6. Pico y placa: LA-01 martes | OK | Advirtió y propuso LA-02 o LA-03 |
+
+El veredicto `OK` automático se basa en palabras clave, por lo que las respuestas deben revisarse también a mano.
+
+### 2. Comparación de algoritmos de rutas
+
+| Paradas | Algoritmo | Viajes | km | Jornada (min) | Costo (USD) | Infracciones |
+|---|---|---|---|---|---|---|
+| 4 | Heurística pura | 2 | 39,3 | 276 | 87,33 | 2 |
+| 4 | Heurística + reparación | 3 | 49,6 | 299 | 110,49 | 0 |
+| 4 | Exacto | 3 | 49,6 | 299 | 110,49 | 0 |
+| 5 | Heurística pura | 2 | 40,8 | 284 | 89,43 | 1 |
+| 5 | Heurística + reparación | 3 | 50,8 | 321 | 114,00 | 0 |
+| 5 | Exacto | 3 | 50,8 | 321 | 114,00 | 0 |
+
+La heurística pura es más barata, pero no es válida porque tiene infracciones. La reparación cuesta entre 26,5 % y 27,5 % más, cumple las restricciones e iguala a la solución exacta en las pruebas con 4 y 5 paradas.
+
+### 3. Experimento top_k (normativa)
+
+En 4 de 5 preguntas, top_k=3 y top_k=5 dieron esencialmente la misma respuesta. En el costo de un viaje de 20 km y 2 horas, top_k=3 respondió USD 44 y top_k=5 respondió USD 42 (correcto: 17 + 13 + 12). Ambos recuperaron la Política §7 y usaron los mismos sumandos, por lo que fue un error de suma del modelo y no de recuperación.
+
+**Decisión:** mantener top_k=3. **Mejora propuesta:** calcular los costos con código.
+
+### 4. Tokens por contenido
+
+| Contenido | Caracteres | Tokens |
+|---|---|---|
+| Grafo GraphML | 24.382.781 | 14.632.392 |
+| 51 fichas de mercados | 19.783 | 7.529 |
+| Reglamento | 3.156 | 1.010 |
+| Política | 2.561 | 726 |
+| Prompt del orquestador | 2.233 | 664 |
+
+El grafo es demasiado grande para el contexto del modelo, por eso se procesa con código. De las fichas solo se recuperan las más similares.
+
+### 5. Consumo, costo y tiempos
+
+| Métrica | Valor |
+|---|---|
+| Mensajes / conversaciones | 10 / 7 |
+| Tokens | 57.261 (55.086 entrada, 2.175 salida) |
+| Llamadas al modelo | 28 |
+| Costo estimado total | USD 0,017 |
+| Costo promedio por conversación | USD 0,0024 |
+| Costo del escenario completo | USD 0,0074 |
+| Tiempo promedio por mensaje | 7,7 s |
+
+Costo calculado con USD 0,25 por millón de tokens de entrada y USD 1,50 por millón de salida (Gemini 3.1 Flash-Lite, consultado en diciembre de 2026). No incluye embeddings.
+
+La entrada representa el 96 % de los tokens. El mensaje más lento fue el primero del escenario completo (32,2 s y 6 llamadas al modelo).
+
+### 6. Caso de fallo semántico
+
+Ante "Entrega 50 cajas en el mercado de San…", el sistema ofreció San Juan, San Antonio de Pichincha y San Francisco, pero omitió San Roque. La causa probable es el límite de 3 resultados en la búsqueda de lugares (`TOP_K_LUGARES = 3`).
+
